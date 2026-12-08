@@ -1,15 +1,15 @@
+import "../../../../core/utils/sequential_id_generator.dart";
 import "../../../../core/utils/currency_date_utils.dart";
 import "../entities/cash_transaction.dart";
 import "../entities/product.dart";
+import "../entities/stock_movement.dart";
 import "../repositories/sales_management_repository.dart";
 
-/// Use Case : Édition et suppression des achats de stock (date, quantité, prix).
 class ManageStockPurchasesUseCase {
   final SalesManagementRepository repository;
 
   ManageStockPurchasesUseCase(this.repository);
 
-  /// Extrait la quantité depuis le libellé d'un achat stock si possible (ex: "(x5 @ ...)").
   int parseQuantityFromLabel(String label) {
     final match = RegExp(r"\(x(\d+)").firstMatch(label);
     if (match != null) {
@@ -18,7 +18,6 @@ class ManageStockPurchasesUseCase {
     return 1;
   }
 
-  /// Trouve le produit associé à un libellé d'achat stock.
   Future<Product?> findProductForPurchase(CashTransaction tx) async {
     final products = await repository.getAllProducts();
     final lower = tx.label.toLowerCase();
@@ -28,6 +27,42 @@ class ManageStockPurchasesUseCase {
       }
     }
     return products.isNotEmpty ? products.first : null;
+  }
+
+  Future<StockMovement?> _findMatchingPurchaseMovement(
+    CashTransaction tx, {
+    String? fallbackProductId,
+  }) async {
+    final movements = await repository.getAllStockMovements();
+    final achatMovements = movements
+        .where((m) => m.movementType.toUpperCase() == "ACHAT")
+        .toList();
+
+    for (final m in achatMovements) {
+      if (m.referenceId != null && m.referenceId == tx.id) {
+        return m;
+      }
+    }
+
+    for (final m in achatMovements) {
+      final sameProduct =
+          fallbackProductId != null && m.productId.trim() == fallbackProductId.trim();
+      final sameDateAndAmount =
+          m.date == tx.date && (m.totalAmount - tx.amountOut).abs() < 0.01;
+      if (sameProduct && sameDateAndAmount) {
+        return m;
+      }
+    }
+
+    if (fallbackProductId != null) {
+      for (final m in achatMovements) {
+        if (m.productId.trim() == fallbackProductId.trim() && m.date == tx.date) {
+          return m;
+        }
+      }
+    }
+
+    return null;
   }
 
   Future<void> updatePurchase({
@@ -74,6 +109,46 @@ class ManageStockPurchasesUseCase {
         amountOut: newTotalCost,
       ),
     );
+
+    final existingMvt = await _findMatchingPurchaseMovement(
+      originalTx,
+      fallbackProductId: product?.id,
+    );
+
+    if (existingMvt != null) {
+      await repository.updateStockMovement(
+        existingMvt.copyWith(
+          date: dateIso,
+          productId: product?.id ?? existingMvt.productId,
+          productName: product?.name ?? existingMvt.productName,
+          movementType: "ACHAT",
+          quantity: newQuantity,
+          unitCost: newUnitPurchasePrice,
+          totalAmount: newTotalCost,
+          referenceId: originalTx.id,
+          note: originalTx.fundingSource == FundingSource.caisseRemboursements
+              ? "Réinvestissement Caisse Remboursements"
+              : "Apport capital / Fonds propres",
+        ),
+      );
+    } else if (product != null) {
+      await repository.insertStockMovement(
+        StockMovement(
+          id: await SequentialIdGenerator.nextPurchaseId(),
+          date: dateIso,
+          productId: product.id,
+          productName: product.name,
+          movementType: "ACHAT",
+          quantity: newQuantity,
+          unitCost: newUnitPurchasePrice,
+          totalAmount: newTotalCost,
+          referenceId: originalTx.id,
+          note: originalTx.fundingSource == FundingSource.caisseRemboursements
+              ? "Réinvestissement Caisse Remboursements"
+              : "Apport capital / Fonds propres",
+        ),
+      );
+    }
   }
 
   Future<void> deletePurchase({
@@ -88,6 +163,15 @@ class ManageStockPurchasesUseCase {
         product.copyWith(stockAvailable: restoredStock),
       );
     }
+
+    final existingMvt = await _findMatchingPurchaseMovement(
+      tx,
+      fallbackProductId: product?.id,
+    );
+    if (existingMvt != null) {
+      await repository.deleteStockMovement(existingMvt.id);
+    }
+
     await repository.deleteCashTransaction(tx.id);
   }
 }

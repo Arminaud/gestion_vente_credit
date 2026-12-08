@@ -1,14 +1,14 @@
-import "package:uuid/uuid.dart";
 import "../entities/sale.dart";
 import "../entities/product.dart";
 import "../entities/client.dart";
+import "../entities/stock_movement.dart";
 import "../repositories/sales_management_repository.dart";
 import "../../../../core/utils/currency_date_utils.dart";
+import "../../../../core/utils/sequential_id_generator.dart";
 
 /// Use Case : Création d'une vente à crédit avec verrouillage du prix d'achat.
 class CreateSaleUseCase {
   final SalesManagementRepository repository;
-  final _uuid = const Uuid();
 
   CreateSaleUseCase(this.repository);
 
@@ -44,8 +44,9 @@ class CreateSaleUseCase {
     final totalSellingPrice = unitSellingPrice * quantity;
     final dailyInstallment = totalSellingPrice / durationDays;
 
+    final nextSaleId = await SequentialIdGenerator.nextSaleId();
     final sale = Sale(
-      id: "V-${_uuid.v4().substring(0, 8).toUpperCase()}",
+      id: nextSaleId,
       startDate: startIso,
       endDate: endIso,
       clientId: client.id,
@@ -70,6 +71,22 @@ class CreateSaleUseCase {
       stockAvailable: product.stockAvailable - quantity,
     );
     await repository.updateProduct(updatedProduct);
+
+    final nextStkId = await SequentialIdGenerator.nextStockMovementId();
+    await repository.insertStockMovement(
+      StockMovement(
+        id: nextStkId,
+        date: startIso,
+        productId: product.id,
+        productName: product.name,
+        movementType: "VENTE",
+        quantity: -quantity,
+        unitCost: purchaseSnapshot,
+        totalAmount: totalSellingPrice,
+        referenceId: sale.id,
+        note: "Vente ${sale.id} — ${client.name}",
+      ),
+    );
 
     return sale;
   }

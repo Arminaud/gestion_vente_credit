@@ -185,7 +185,7 @@ class _NewSalePageState extends State<NewSalePage> {
                         _endDate != null ? CurrencyDateUtils.toIsoDate(_endDate!) : "—",
                       ),
                       _previewRow(
-                        "Marge totale contrat",
+                        "Marge totale vente",
                         CurrencyDateUtils.formatAriary(_margin * _quantity),
                       ),
                     ],

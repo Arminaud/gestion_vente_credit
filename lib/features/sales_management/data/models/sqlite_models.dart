@@ -3,6 +3,7 @@ import "../../domain/entities/client.dart";
 import "../../domain/entities/sale.dart";
 import "../../domain/entities/daily_payment.dart";
 import "../../domain/entities/cash_transaction.dart";
+import "../../domain/entities/stock_movement.dart";
 
 /// Extensions de mapping Map <-> Entités pour SQLite.
 extension ProductMapper on Product {
@@ -125,4 +126,50 @@ extension CashTransactionMapper on CashTransaction {
         amountIn: (map["amount_in"] as num).toDouble(),
         amountOut: (map["amount_out"] as num).toDouble(),
       );
+}
+
+
+extension StockMovementMapper on StockMovement {
+  Map<String, dynamic> toMap() => {
+        "id": id,
+        "date": date,
+        "product_id": productId,
+        "product_name": productName,
+        "movement_type": movementType,
+        "quantity": quantity,
+        "unit_cost": unitCost,
+        "total_amount": totalAmount,
+        "reference_id": referenceId,
+        "note": note,
+        "sync_status": syncStatus,
+        "updated_at": updatedAt ?? DateTime.now().toIso8601String(),
+        "is_deleted": isDeleted,
+      };
+
+  static StockMovement fromMap(Map<String, dynamic> map) {
+    final productId =
+        (map["product_id"] ?? map["productId"] ?? "").toString().trim();
+    final productName =
+        (map["resolved_product_name"] ?? map["product_name"] ?? map["name"] ?? "")
+            .toString()
+            .trim();
+
+    return StockMovement(
+      id: (map["id"] ?? "").toString().trim(),
+      date: (map["date"] ?? "").toString(),
+      productId: productId,
+      productName: productName,
+      movementType: (map["movement_type"] ?? map["movementType"] ?? "")
+          .toString()
+          .trim(),
+      quantity: ((map["quantity"] as num?) ?? 0).toInt(),
+      unitCost: ((map["unit_cost"] as num?) ?? 0.0).toDouble(),
+      totalAmount: ((map["total_amount"] as num?) ?? 0.0).toDouble(),
+      referenceId: (map["reference_id"] ?? map["referenceId"])?.toString(),
+      note: map["note"]?.toString(),
+      syncStatus: (map["sync_status"] ?? "synced").toString(),
+      updatedAt: map["updated_at"]?.toString(),
+      isDeleted: ((map["is_deleted"] as num?) ?? 0).toInt(),
+    );
+  }
 }

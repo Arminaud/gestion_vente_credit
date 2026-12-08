@@ -5,6 +5,7 @@ import "../../domain/entities/client.dart";
 import "../../domain/entities/sale.dart";
 import "../../domain/entities/daily_payment.dart";
 import "../../domain/entities/cash_transaction.dart";
+import "../../domain/entities/stock_movement.dart";
 import "../../domain/repositories/sales_management_repository.dart";
 import "../models/sqlite_models.dart";
 
@@ -31,14 +32,16 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
   @override
   Future<void> insertProduct(Product product) async {
     final db = await _db;
-    await db.insert("products", product.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.insert("products", {...product.toMap(), "sync_status": "pending", "updated_at": now},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
   Future<void> updateProduct(Product product) async {
     final db = await _db;
-    await db.update("products", product.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.update("products", {...product.toMap(), "sync_status": "pending", "updated_at": now},
         where: "id = ?", whereArgs: [product.id]);
   }
 
@@ -67,14 +70,16 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
   @override
   Future<void> insertClient(Client client) async {
     final db = await _db;
-    await db.insert("clients", client.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.insert("clients", {...client.toMap(), "sync_status": "pending", "updated_at": now},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
   Future<void> updateClient(Client client) async {
     final db = await _db;
-    await db.update("clients", client.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.update("clients", {...client.toMap(), "sync_status": "pending", "updated_at": now},
         where: "id = ?", whereArgs: [client.id]);
   }
 
@@ -85,10 +90,30 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
   }
 
   // ==================== SALES ====================
+  static const String _saleWithProductSelect = """
+    SELECT
+      s.*,
+      COALESCE(
+        NULLIF(TRIM(p.name), ''),
+        NULLIF(TRIM(s.product_name), ''),
+        ''
+      ) AS product_name
+    FROM sales s
+    LEFT JOIN products p ON p.id = s.product_id
+  """;
   @override
-  Future<List<Sale>> getAllSales() async {
+  /*Future<List<Sale>> getAllSales() async {
     final db = await _db;
     final maps = await db.query("sales", orderBy: "start_date DESC");
+    return maps.map(SaleMapper.fromMap).toList();
+  }*/
+  Future<List<Sale>> getAllSales() async {
+    print("getAllSales");
+    final db = await _db;
+    final maps = await db.rawQuery("""
+      $_saleWithProductSelect
+      ORDER BY s.start_date DESC
+    """);
     return maps.map(SaleMapper.fromMap).toList();
   }
 
@@ -117,6 +142,7 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
 
   @override
   Future<Sale?> getSaleById(String id) async {
+    print("getSaleById");
     final db = await _db;
     final maps = await db.query("sales", where: "id = ?", whereArgs: [id]);
     if (maps.isEmpty) return null;
@@ -126,14 +152,16 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
   @override
   Future<void> insertSale(Sale sale) async {
     final db = await _db;
-    await db.insert("sales", sale.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.insert("sales", {...sale.toMap(), "sync_status": "pending", "updated_at": now},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
   Future<void> updateSale(Sale sale) async {
     final db = await _db;
-    await db.update("sales", sale.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.update("sales", {...sale.toMap(), "sync_status": "pending", "updated_at": now},
         where: "id = ?", whereArgs: [sale.id]);
   }
 
@@ -167,14 +195,16 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
   @override
   Future<void> insertPayment(DailyPayment payment) async {
     final db = await _db;
-    await db.insert("daily_payments", payment.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.insert("daily_payments", {...payment.toMap(), "sync_status": "pending", "updated_at": now},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
   Future<void> updatePayment(DailyPayment payment) async {
     final db = await _db;
-    await db.update("daily_payments", payment.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.update("daily_payments", {...payment.toMap(), "sync_status": "pending", "updated_at": now},
         where: "id = ?", whereArgs: [payment.id]);
   }
 
@@ -208,14 +238,16 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
   @override
   Future<void> insertCashTransaction(CashTransaction transaction) async {
     final db = await _db;
-    await db.insert("cash_journal", transaction.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.insert("cash_journal", {...transaction.toMap(), "sync_status": "pending", "updated_at": now},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
   Future<void> updateCashTransaction(CashTransaction transaction) async {
     final db = await _db;
-    await db.update("cash_journal", transaction.toMap(),
+    final now = DateTime.now().toIso8601String();
+    await db.update("cash_journal", {...transaction.toMap(), "sync_status": "pending", "updated_at": now},
         where: "id = ?", whereArgs: [transaction.id]);
   }
 
@@ -279,5 +311,105 @@ class SqliteSalesManagementRepository implements SalesManagementRepository {
       WHERE total_paid < total_selling_price - 0.01
     """);
     return (result.first["total"] as num?)?.toDouble() ?? 0.0;
+  }
+
+  // ==================== STOCK MOVEMENTS ====================
+  @override
+  Future<List<StockMovement>> getAllStockMovements() async {
+    final db = await _db;
+    final maps = await db.rawQuery("""
+      SELECT
+        sm.*,
+        COALESCE(
+          NULLIF(TRIM(p.name), ''),
+          NULLIF(TRIM(sm.product_name), ''),
+          ''
+        ) AS resolved_product_name
+      FROM stock_movements sm
+      LEFT JOIN products p ON p.id = sm.product_id
+      WHERE sm.is_deleted = 0
+      ORDER BY sm.date DESC, sm.id DESC
+    """);
+    return maps.map(StockMovementMapper.fromMap).toList();
+  }
+
+  @override
+  Future<List<StockMovement>> getStockMovementsByProduct(String productId) async {
+    final db = await _db;
+    final maps = await db.rawQuery("""
+      SELECT
+        sm.*,
+        COALESCE(
+          NULLIF(TRIM(p.name), ''),
+          NULLIF(TRIM(sm.product_name), ''),
+          ''
+        ) AS resolved_product_name
+      FROM stock_movements sm
+      LEFT JOIN products p ON p.id = sm.product_id
+      WHERE sm.product_id = ? AND sm.is_deleted = 0
+      ORDER BY sm.date DESC, sm.id DESC
+    """, [productId]);
+    return maps.map(StockMovementMapper.fromMap).toList();
+  }
+
+  @override
+  Future<StockMovement?> getStockMovementById(String id) async {
+    final db = await _db;
+    final maps = await db.rawQuery("""
+      SELECT
+        sm.*,
+        COALESCE(
+          NULLIF(TRIM(p.name), ''),
+          NULLIF(TRIM(sm.product_name), ''),
+          ''
+        ) AS resolved_product_name
+      FROM stock_movements sm
+      LEFT JOIN products p ON p.id = sm.product_id
+      WHERE sm.id = ?
+      LIMIT 1
+    """, [id]);
+    if (maps.isEmpty) return null;
+    return StockMovementMapper.fromMap(maps.first);
+  }
+
+  @override
+  Future<void> insertStockMovement(StockMovement movement) async {
+    final db = await _db;
+    final now = DateTime.now().toIso8601String();
+    await db.insert(
+      "stock_movements",
+      {
+        ...movement.toMap(),
+        "sync_status": "pending",
+        "updated_at": now,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> updateStockMovement(StockMovement movement) async {
+    final db = await _db;
+    final now = DateTime.now().toIso8601String();
+    await db.update(
+      "stock_movements",
+      {
+        ...movement.toMap(),
+        "sync_status": "pending",
+        "updated_at": now,
+      },
+      where: "id = ?",
+      whereArgs: [movement.id],
+    );
+  }
+
+  @override
+  Future<void> deleteStockMovement(String id) async {
+    final db = await _db;
+    await db.delete(
+      "stock_movements",
+      where: "id = ?",
+      whereArgs: [id],
+    );
   }
 }

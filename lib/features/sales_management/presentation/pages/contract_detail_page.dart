@@ -4,7 +4,7 @@ import "../../domain/entities/daily_payment.dart";
 import "../../domain/entities/sale.dart";
 import "../state/sales_controller.dart";
 
-/// Données regroupées pour une journée d'encaissement d'un contrat donné.
+/// Données regroupées pour une journée d'encaissement d'une vente donné.
 class ContractPaymentDayGroup {
   final String dateIso;
   final double dayTotalPaid;
@@ -23,7 +23,7 @@ class ContractPaymentDayGroup {
   });
 }
 
-/// Page de détail d'un contrat (vente) affichant ses informations clés
+/// Page de détail d'une vente affichant ses informations clés
 /// et la liste des jours d'encaissement / impayés enregistrés.
 class ContractDetailPage extends StatelessWidget {
   final String saleId;
@@ -78,7 +78,7 @@ class ContractDetailPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("Contrat : ${sale.id}"),
+            Text("Vente : ${sale.id}"),
             Text("Reste à payer : ${CurrencyDateUtils.formatAriary(remaining)}"),
             const SizedBox(height: 12),
             TextField(
@@ -153,9 +153,9 @@ class ContractDetailPage extends StatelessWidget {
 
         if (matchedSale == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text("Détail du contrat")),
+            appBar: AppBar(title: const Text("Détail de la vente")),
             body: const Center(
-              child: Text("Contrat introuvable."),
+              child: Text("Vente introuvable."),
             ),
           );
         }
@@ -172,7 +172,7 @@ class ContractDetailPage extends StatelessWidget {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text("Contrat ${sale.id}"),
+            title: Text("Vente ${sale.id}"),
             actions: [
               IconButton(
                 tooltip: "Actualiser",
@@ -184,6 +184,7 @@ class ContractDetailPage extends StatelessWidget {
           floatingActionButton: sale.isFullyPaid
               ? null
               : FloatingActionButton.extended(
+                  heroTag: "fb_contract_detail_1",
                   onPressed: () => _showRecordPaymentDialog(context, sale),
                   icon: const Icon(Icons.add_card),
                   label: const Text("Encaisser"),
@@ -220,7 +221,8 @@ class ContractDetailPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text("Client : ${sale.clientName}"),
-                        Text("Référence contrat : ${sale.id}"),
+                        Text("Référence vente : ${sale.id}"),
+                        Text("Référence Produit : ${sale.productId}"),
                         Text(
                           "Période : ${sale.startDate} → ${sale.endDate} (${sale.durationDays} j)",
                         ),
@@ -241,7 +243,7 @@ class ContractDetailPage extends StatelessWidget {
                           value: CurrencyDateUtils.formatAriary(sale.unitSellingPrice),
                         ),
                         _DetailRow(
-                          label: "Montant total du contrat",
+                          label: "Montant total de la vente",
                           value: CurrencyDateUtils.formatAriary(sale.totalSellingPrice),
                           isBold: true,
                         ),
@@ -311,7 +313,7 @@ class ContractDetailPage extends StatelessWidget {
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Center(
-                        child: Text("Aucun encaissement enregistré pour ce contrat."),
+                        child: Text("Aucun encaissement enregistré pour cette vente."),
                       ),
                     ),
                   )

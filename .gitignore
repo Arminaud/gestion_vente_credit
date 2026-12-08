@@ -5,9 +5,11 @@
 *.swp
 .DS_Store
 .atom/
+.build/
 .buildlog/
 .history
 .svn/
+.swiftpm/
 migrate_working_dir/
 
 # IntelliJ related
@@ -28,8 +30,8 @@ migrate_working_dir/
 /build/
 pubspec.lock
 /build
-/android
-/ios
+#/android
+#/ios
 /.idea
 
 # Symbolication related

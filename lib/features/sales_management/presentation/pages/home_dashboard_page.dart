@@ -45,12 +45,67 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         title: const Text("Synthèse & Caisse"),
         actions: [
           IconButton(
+            icon: widget.controller.isSyncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.cloud_upload_outlined),
+            tooltip: "Synchroniser les modifications vers Google Sheets",
+            onPressed: widget.controller.isSyncing
+                ? null
+                : () async {
+                    final ok = await widget.controller.pushLocalToSheets();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          widget.controller.lastSyncMessage ??
+                              (ok
+                                  ? "Synchronisation vers Sheets terminée"
+                                  : widget.controller.errorMessage ?? "Erreur de synchro"),
+                        ),
+                      ),
+                    );
+                  },
+          ),
+          IconButton(
+            tooltip: "Charger depuis Google Sheets (GET)",
+            icon: c.isSyncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.cloud_download_outlined),
+            onPressed: (c.isLoading || c.isSyncing)
+                ? null
+                : () async {
+                    final ok = await c.overwriteLocalFromSheets();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            c.lastSyncMessage ??
+                                (ok
+                                    ? "Données chargées depuis Google Sheets."
+                                    : (c.errorMessage ?? "Erreur de synchronisation")),
+                          ),
+                        ),
+                      );
+                    }
+                  },
+          ),
+          IconButton(
+            tooltip: "Rafraîchir",
             icon: const Icon(Icons.refresh),
             onPressed: c.isLoading ? null : c.loadAll,
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: "fb_home_dashboard_page_1",
         onPressed: () async {
           await Navigator.push(
             context,

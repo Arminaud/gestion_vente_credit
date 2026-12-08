@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "../../../../core/utils/currency_date_utils.dart";
 import "../../domain/entities/product.dart";
 import "../../domain/entities/cash_transaction.dart";
+import "../../domain/entities/stock_movement.dart";
 import "../state/sales_controller.dart";
 
 class CatalogueStockPage extends StatefulWidget {
@@ -70,6 +71,32 @@ class _CatalogueStockPageState extends State<CatalogueStockPage>
         title: const Text("Catalogue & Stock"),
         actions: [
           IconButton(
+            icon: c.isSyncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.cloud_upload_outlined),
+            tooltip: "Synchroniser les modifications vers Google Sheets",
+            onPressed: c.isSyncing
+                ? null
+                : () async {
+                    final ok = await c.pushLocalToSheets();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          c.lastSyncMessage ??
+                              (ok
+                                  ? "Synchronisation vers Sheets terminée"
+                                  : c.errorMessage ?? "Erreur de synchro"),
+                        ),
+                      ),
+                    );
+                  },
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: c.isLoading ? null : c.loadAll,
           ),
@@ -84,6 +111,7 @@ class _CatalogueStockPageState extends State<CatalogueStockPage>
       ),
       floatingActionButton: _tabController.index == 0
           ? FloatingActionButton.extended(
+              heroTag: "fb_catalogue_stock_1",
               onPressed: () => _showAddProductDialog(context),
               icon: const Icon(Icons.add),
               label: const Text("Nouveau Produit"),
@@ -185,10 +213,11 @@ class _CatalogueStockPageState extends State<CatalogueStockPage>
                                             ),
                                           ),
                                           title: Text(
-                                            p.name,
+                                            _formatProductRefName(p.id, p.name),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.w600),
                                           ),
+                                          onTap: () => _showProductMovementsSheet(context, p),
                                           subtitle: Text(
                                             "Achat : ${CurrencyDateUtils.formatAriary(p.purchasePrice)} Vente conseil : ${CurrencyDateUtils.formatAriary(p.defaultSellingPrice)} Stock : ${p.stockAvailable}",
                                           ),
@@ -233,6 +262,138 @@ class _CatalogueStockPageState extends State<CatalogueStockPage>
                 ),
               ],
             ),
+    );
+  }
+
+
+  String _formatProductRefName(String id, String name) {
+    final ref = id.trim();
+    final label = name.trim();
+    if (ref.isEmpty) return label;
+    if (label.isEmpty) return ref;
+    return "$ref — $label";
+  }
+
+  void _showProductMovementsSheet(BuildContext context, Product product) {
+    final c = widget.controller;
+    final productMovements = c.stockMovements
+        .where((m) => m.productId.trim() == product.id.trim())
+        .toList();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.65,
+          minChildSize: 0.35,
+          maxChildSize: 0.9,
+          expand: false,
+          builder: (_, scrollController) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade400,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    "Historique des mouvements",
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatProductRefName(product.id, product.name),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "Stock actuel : ${product.stockAvailable}",
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const Divider(height: 20),
+                  Expanded(
+                    child: productMovements.isEmpty
+                        ? const Center(
+                            child: Text(
+                              "Aucun mouvement de stock enregistré pour ce produit.",
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: scrollController,
+                            itemCount: productMovements.length,
+                            itemBuilder: (_, idx) {
+                              final m = productMovements[idx];
+                              final isPositive = m.quantity > 0;
+                              final qtyPrefix = isPositive ? "+" : "";
+                              final mvtDisplayLabel = m.productLabel.isNotEmpty
+                                  ? m.productLabel
+                                  : _formatProductRefName(product.id, product.name);
+
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: isPositive
+                                        ? Colors.green.withValues(alpha: 0.14)
+                                        : Colors.red.withValues(alpha: 0.14),
+                                    child: Icon(
+                                      isPositive
+                                          ? Icons.arrow_downward
+                                          : Icons.arrow_upward,
+                                      color: isPositive
+                                          ? Colors.green.shade700
+                                          : Colors.red.shade700,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    mvtDisplayLabel,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    "${m.movementType} • ${m.date}${m.note != null && m.note!.isNotEmpty ? " • ${m.note}" : ""}",
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  trailing: Text(
+                                    "$qtyPrefix${m.quantity}",
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                      color: isPositive
+                                          ? Colors.green.shade700
+                                          : Colors.red.shade700,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

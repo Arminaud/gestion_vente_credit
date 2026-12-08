@@ -1,10 +1,11 @@
+import "../../../../core/utils/sequential_id_generator.dart";
 import "../../../../core/utils/currency_date_utils.dart";
 import "../entities/client.dart";
 import "../entities/product.dart";
 import "../entities/sale.dart";
+import "../entities/stock_movement.dart";
 import "../repositories/sales_management_repository.dart";
 
-/// Use Case : Modification d'une vente existante (date, client, produit, prix unitaire / marge).
 class UpdateSaleUseCase {
   final SalesManagementRepository repository;
 
@@ -105,6 +106,52 @@ class UpdateSaleUseCase {
     );
 
     await repository.updateSale(updatedSale);
+
+    final allMovements = await repository.getAllStockMovements();
+    final matchingMovements = allMovements
+        .where(
+          (m) =>
+              m.movementType.toUpperCase() == "VENTE" &&
+              m.referenceId == originalSale.id,
+        )
+        .toList();
+
+    if (matchingMovements.isNotEmpty) {
+      final primaryMvt = matchingMovements.first;
+      await repository.updateStockMovement(
+        primaryMvt.copyWith(
+          date: startIso,
+          productId: newProduct.id,
+          productName: newProduct.name,
+          movementType: "VENTE",
+          quantity: -newQuantity,
+          unitCost: newProduct.purchasePrice,
+          totalAmount: totalSellingPrice,
+          referenceId: originalSale.id,
+          note: "Vente ${originalSale.id} — ${newClient.name}",
+        ),
+      );
+
+      for (final extra in matchingMovements.skip(1)) {
+        await repository.deleteStockMovement(extra.id);
+      }
+    } else {
+      await repository.insertStockMovement(
+        StockMovement(
+          id: await SequentialIdGenerator.nextStockMovementId(),
+          date: startIso,
+          productId: newProduct.id,
+          productName: newProduct.name,
+          movementType: "VENTE",
+          quantity: -newQuantity,
+          unitCost: newProduct.purchasePrice,
+          totalAmount: totalSellingPrice,
+          referenceId: originalSale.id,
+          note: "Vente ${originalSale.id} — ${newClient.name}",
+        ),
+      );
+    }
+
     return updatedSale;
   }
 }

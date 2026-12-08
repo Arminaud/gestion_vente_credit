@@ -104,4 +104,20 @@ class CurrencyDateUtils {
         "${date.month.toString().padLeft(2, "0")}-"
         "${date.day.toString().padLeft(2, "0")}";
   }
+
+  static String formatDateFr(String isoDate) {
+    final parts = isoDate.split("-");
+    if (parts.length == 3) {
+      final year = parts[0];
+      final month = parts[1].padLeft(2, "0");
+      final day = parts[2].padLeft(2, "0");
+      return "$day/$month/$year";
+    }
+
+    final dt = DateTime.tryParse(isoDate);
+    if (dt == null) return isoDate;
+    final d = dt.day.toString().padLeft(2, "0");
+    final m = dt.month.toString().padLeft(2, "0");
+    return "$d/$m/${dt.year}";
+  }
 }

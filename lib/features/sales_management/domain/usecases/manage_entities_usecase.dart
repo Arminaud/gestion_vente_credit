@@ -1,14 +1,13 @@
-import "package:uuid/uuid.dart";
 import "../entities/product.dart";
 import "../entities/client.dart";
 import "../entities/cash_transaction.dart";
 import "../repositories/sales_management_repository.dart";
 import "../../../../core/utils/currency_date_utils.dart";
+import "../../../../core/utils/sequential_id_generator.dart";
 
 /// Use Case : Gestion CRUD des entités (clients, produits) + retrait de bénéfice.
 class ManageEntitiesUseCase {
   final SalesManagementRepository repository;
-  final _uuid = const Uuid();
 
   ManageEntitiesUseCase(this.repository);
 
@@ -23,8 +22,9 @@ class ManageEntitiesUseCase {
     if (name.trim().isEmpty) {
       throw Exception("Le nom du client est obligatoire.");
     }
+    final nextId = await SequentialIdGenerator.nextClientId();
     final client = Client(
-      id: "C-${_uuid.v4().substring(0, 8).toUpperCase()}",
+      id: nextId,
       name: name.trim(),
       phone: phone?.trim(),
       address: address?.trim(),
@@ -46,7 +46,7 @@ class ManageEntitiesUseCase {
     final clientSales = await repository.getSalesByClient(id);
     if (clientSales.isNotEmpty) {
       throw Exception(
-        "Impossible de supprimer ce client : il possède déjà un ou plusieurs contrats.",
+        "Impossible de supprimer ce client : il possède déjà une ou plusieurs ventes.",
       );
     }
     await repository.deleteClient(id);
@@ -66,10 +66,9 @@ class ManageEntitiesUseCase {
     if (purchasePrice < 0 || defaultSellingPrice < 0) {
       throw Exception("Les prix ne peuvent pas être négatifs.");
     }
+    final nextId = await SequentialIdGenerator.nextProductId(isPack: isPack);
     final product = Product(
-      id: isPack
-          ? "PACK-${_uuid.v4().substring(0, 6).toUpperCase()}"
-          : "P-${_uuid.v4().substring(0, 8).toUpperCase()}",
+      id: nextId,
       name: name.trim(),
       isPack: isPack,
       purchasePrice: purchasePrice,
@@ -112,8 +111,9 @@ class ManageEntitiesUseCase {
     }
 
     final dateIso = CurrencyDateUtils.toIsoDate(date ?? DateTime.now());
+    final nextTxId = await SequentialIdGenerator.nextCashTransactionId();
     final tx = CashTransaction(
-      id: "MVT-${_uuid.v4().substring(0, 8).toUpperCase()}",
+      id: nextTxId,
       date: dateIso,
       operationType: CashOperationType.retraitBenefice,
       fundingSource: FundingSource.caisseRemboursements,

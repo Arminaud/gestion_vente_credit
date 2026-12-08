@@ -4,7 +4,7 @@ import "../../domain/entities/daily_payment.dart";
 import "../../domain/entities/sale.dart";
 import "../state/sales_controller.dart";
 
-/// Données agrégées par jour pour le suivi des encaissements, de la marge et des contrats soldés.
+/// Données agrégées par jour pour le suivi des encaissements, de la marge et des ventes soldées.
 class DailyPaymentSummary {
   final String dateIso;
   final double totalCollected;
@@ -59,7 +59,7 @@ class _SuiviPaiementPageState extends State<SuiviPaiementPage> {
       paymentsByDate.putIfAbsent(p.paymentDate, () => []).add(p);
     }
 
-    // Associe chaque contrat soldé à la date de son dernier paiement positif
+    // Associe chaque vente soldée à la date de son dernier paiement positif
     final Map<String, List<DailyPayment>> paymentsBySale = {};
     for (final p in payments) {
       paymentsBySale.putIfAbsent(p.saleId, () => []).add(p);
@@ -299,7 +299,7 @@ class _SuiviPaiementPageState extends State<SuiviPaiementPage> {
                 _SummaryMetricCard(
                   title: "Clients soldés",
                   value: "$periodSettledClients",
-                  subtitle: "$periodSettledContracts contrat(s) soldé(s)",
+                  subtitle: "$periodSettledContracts vente(s) soldée(s)",
                   icon: Icons.verified_user_outlined,
                   color: Colors.teal.shade700,
                 ),
@@ -460,7 +460,7 @@ class _DailySummaryCard extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.check_circle, color: Colors.green),
                       title: Text("${sale.clientName} — ${sale.productName}"),
-                      subtitle: Text("Contrat ${sale.id} • Qté : ${sale.quantity}"),
+                      subtitle: Text("Vente ${sale.id} • Qté : ${sale.quantity}"),
                       trailing: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.end,
@@ -482,7 +482,7 @@ class _DailySummaryCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    "Gain total contrats soldés ce jour : ${CurrencyDateUtils.formatAriary(summary.settledRealizedGain)}",
+                    "Gain total ventes soldées ce jour : ${CurrencyDateUtils.formatAriary(summary.settledRealizedGain)}",
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: Colors.green.shade800,

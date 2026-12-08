@@ -4,6 +4,7 @@ import "../../domain/entities/client.dart";
 import "../../domain/entities/sale.dart";
 import "../../domain/entities/daily_payment.dart";
 import "../../domain/entities/cash_transaction.dart";
+import "../../domain/entities/stock_movement.dart";
 import "../../domain/repositories/sales_management_repository.dart";
 import "../../domain/usecases/create_sale_usecase.dart";
 import "../../domain/usecases/update_sale_usecase.dart";
@@ -13,10 +14,12 @@ import "../../domain/usecases/manage_stock_purchases_usecase.dart";
 import "../../domain/usecases/manage_entities_usecase.dart";
 import "../../domain/services/client_note_evaluator.dart";
 import "../../../../core/utils/currency_date_utils.dart";
+import "../../../../core/sync/google_sheets_sync_service.dart";
 
 /// Controller de présentation (ChangeNotifier) – simple state management.
 class SalesController extends ChangeNotifier {
   final SalesManagementRepository repository;
+  final GoogleSheetsSyncService? syncService;
   late final CreateSaleUseCase _createSale;
   late final UpdateSaleUseCase _updateSale;
   late final RecordDailyPaymentUseCase _recordPayment;
@@ -25,7 +28,7 @@ class SalesController extends ChangeNotifier {
   late final ManageEntitiesUseCase _manageEntities;
   final ClientNoteEvaluator _noteEvaluator = const ClientNoteEvaluator();
 
-  SalesController(this.repository) {
+  SalesController(this.repository, {this.syncService}) {
     _createSale = CreateSaleUseCase(repository);
     _updateSale = UpdateSaleUseCase(repository);
     _recordPayment = RecordDailyPaymentUseCase(repository);
@@ -40,6 +43,7 @@ class SalesController extends ChangeNotifier {
   List<Sale> sales = [];
   List<Sale> activeSales = [];
   List<CashTransaction> cashTransactions = [];
+  List<StockMovement> stockMovements = [];
   List<DailyPayment> recentPayments = [];
 
   double cashBalance = 0;
@@ -50,7 +54,73 @@ class SalesController extends ChangeNotifier {
   double reinvestedFromRepayments = 0;
 
   bool isLoading = false;
+  bool isSyncing = false;
   String? errorMessage;
+  String? lastSyncMessage;
+
+
+
+  // ---------- Google Sheets POST Push (Synchro incrémentale locale -> Sheets) ----------
+  Future<bool> pushLocalToSheets({bool clearMissingLocal = false}) async {
+    final service = syncService;
+    if (service == null) {
+      errorMessage = "Service de synchronisation non configuré.";
+      notifyListeners();
+      return false;
+    }
+
+    isSyncing = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await service.flushQueue();
+      final msg = await service.pushLocalToSheets(queueOnNetworkError: true);
+      lastSyncMessage = msg;
+      await loadAll();
+      return true;
+    } catch (e) {
+      errorMessage = e.toString();
+      lastSyncMessage = "Échec de l'envoi vers Sheets : $e";
+      return false;
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  // ---------- Google Sheets GET Overwrite ----------
+  Future<bool> overwriteLocalFromSheets({bool clearMissingLocal = false}) async {
+    final service = syncService;
+    if (service == null) {
+      errorMessage = "Service de synchronisation non configuré.";
+      notifyListeners();
+      return false;
+    }
+
+    isSyncing = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      final msg = await service.overwriteLocalFromRemote(
+        clearMissingLocal: clearMissingLocal,
+      );
+      lastSyncMessage = msg;
+      await loadAll();
+      return true;
+    } catch (e) {
+      errorMessage = e.toString();
+      lastSyncMessage = "Échec du chargement distant : $e";
+      print("errorMessage et lastSyncMessage");
+      print(errorMessage);
+      print(lastSyncMessage);
+      return false;
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
+  }
 
   // ---------- Load all data ----------
   Future<void> loadAll() async {
@@ -64,6 +134,7 @@ class SalesController extends ChangeNotifier {
       sales = await repository.getAllSales();
       activeSales = await repository.getActiveSales();
       cashTransactions = await repository.getAllCashTransactions();
+      stockMovements = await repository.getAllStockMovements();
       recentPayments = await repository.getAllPayments();
 
       cashBalance = await repository.getCashBalance();
@@ -148,6 +219,12 @@ class SalesController extends ChangeNotifier {
             stockAvailable: product.stockAvailable + sale.quantity,
           ),
         );
+      }
+      final saleMovements = await repository.getAllStockMovements();
+      for (final m in saleMovements) {
+        if (m.movementType.toUpperCase() == "VENTE" && m.referenceId == sale.id) {
+          await repository.deleteStockMovement(m.id);
+        }
       }
       await repository.deletePaymentsBySale(sale.id);
       await repository.deleteSale(sale.id);

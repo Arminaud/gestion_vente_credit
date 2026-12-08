@@ -43,12 +43,39 @@ class _CashJournalPageState extends State<CashJournalPage> {
         title: const Text("Caisse & Budget"),
         actions: [
           IconButton(
+            icon: widget.controller.isSyncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.cloud_upload_outlined),
+            tooltip: "Synchroniser les modifications vers Google Sheets",
+            onPressed: widget.controller.isSyncing
+                ? null
+                : () async {
+                    final ok = await widget.controller.pushLocalToSheets();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          widget.controller.lastSyncMessage ??
+                              (ok
+                                  ? "Synchronisation vers Sheets terminée"
+                                  : widget.controller.errorMessage ?? "Erreur de synchro"),
+                        ),
+                      ),
+                    );
+                  },
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: c.loadAll,
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: "fb_cash_journal_page",
         onPressed: () => _showWithdrawDialog(context),
         icon: const Icon(Icons.money_off),
         label: const Text("Retrait Bénéfice"),

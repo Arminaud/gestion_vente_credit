@@ -1,4 +1,4 @@
-/// Entité Contrat de Vente à Crédit.
+/// Entité Vente.
 class Sale {
   final String id;
   final String startDate; // ISO YYYY-MM-DD
@@ -37,18 +37,18 @@ class Sale {
   double get remainingBalance =>
       (totalSellingPrice - totalPaid).clamp(0.0, double.infinity);
 
-  /// Marge totale potentielle du contrat (marge unitaire * quantité).
+  /// Marge totale potentielle de la vente (marge unitaire * quantité).
   double get totalMargin => customUnitMargin * quantity;
 
-  /// Marge encaissée au prorata sur ce contrat :
-  /// Total Payé * (Marge Totale Contrat / Prix Vente Total Contrat).
+  /// Marge encaissée au prorata sur cette vente :
+  /// Total Payé * (Marge Totale Vente / Prix Vente Total Vente).
   double get proratedMarginEarned {
     if (totalSellingPrice <= 0 || totalMargin <= 0 || totalPaid <= 0) return 0.0;
     final ratio = (totalPaid / totalSellingPrice).clamp(0.0, 1.0);
     return totalMargin * ratio;
   }
 
-  /// Gain réalisé : uniquement acquis lorsque le contrat est soldé (Reste à payer <= 0.01).
+  /// Gain réalisé : uniquement acquis lorsque la vente est soldée (Reste à payer <= 0.01).
   double get realizedGain => isFullyPaid ? totalMargin : 0.0;
 
   double get progressRatio =>
@@ -96,5 +96,5 @@ class Sale {
 
   @override
   String toString() =>
-      "Sale(id: $id, client: $clientName, remaining: $remainingBalance, status: $status)";
+      "Sale(id: $id, client: $clientName, productName: $productName, remaining: $remainingBalance, status: $status)";
 }

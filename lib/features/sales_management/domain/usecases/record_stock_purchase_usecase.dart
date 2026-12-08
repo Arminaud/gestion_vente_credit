@@ -1,13 +1,12 @@
-import "package:uuid/uuid.dart";
 import "../entities/product.dart";
 import "../entities/cash_transaction.dart";
+import "../entities/stock_movement.dart";
 import "../repositories/sales_management_repository.dart";
 import "../../../../core/utils/currency_date_utils.dart";
+import "../../../../core/utils/sequential_id_generator.dart";
 
-/// Use Case : Approvisionnement de stock avec gestion de la source de financement.
 class RecordStockPurchaseUseCase {
   final SalesManagementRepository repository;
-  final _uuid = const Uuid();
 
   RecordStockPurchaseUseCase(this.repository);
 
@@ -30,7 +29,6 @@ class RecordStockPurchaseUseCase {
     final date = purchaseDate ?? DateTime.now();
     final dateIso = CurrencyDateUtils.toIsoDate(date);
 
-    // Vérification solde si source = Caisse Remboursements
     if (fundingSource == FundingSource.caisseRemboursements) {
       final balance = await repository.getCashBalance();
       if (balance < totalCost) {
@@ -41,7 +39,6 @@ class RecordStockPurchaseUseCase {
       }
     }
 
-    // 1. Mise à jour du produit (stock + prix si changé)
     final updatedProduct = product.copyWith(
       stockAvailable: product.stockAvailable + quantity,
       purchasePrice: unitPurchasePrice,
@@ -49,11 +46,11 @@ class RecordStockPurchaseUseCase {
     );
     await repository.updateProduct(updatedProduct);
 
-    // 2. Journal de caisse
+    late final String purchaseTxId;
     if (fundingSource == FundingSource.fondsPropres) {
-      // Apport Capital (+total) puis Achat Stock (-total) → solde net inchangé
+      final apportId = await SequentialIdGenerator.nextCashTransactionId();
       final apport = CashTransaction(
-        id: "MVT-${_uuid.v4().substring(0, 8).toUpperCase()}",
+        id: apportId,
         date: dateIso,
         operationType: CashOperationType.apportCapital,
         fundingSource: FundingSource.fondsPropres,
@@ -63,8 +60,9 @@ class RecordStockPurchaseUseCase {
       );
       await repository.insertCashTransaction(apport);
 
+      purchaseTxId = await SequentialIdGenerator.nextCashTransactionId();
       final achat = CashTransaction(
-        id: "MVT-${_uuid.v4().substring(0, 8).toUpperCase()}",
+        id: purchaseTxId,
         date: dateIso,
         operationType: CashOperationType.achatStock,
         fundingSource: FundingSource.fondsPropres,
@@ -74,9 +72,9 @@ class RecordStockPurchaseUseCase {
       );
       await repository.insertCashTransaction(achat);
     } else {
-      // Uniquement sortie Achat Stock depuis Caisse Remboursements
+      purchaseTxId = await SequentialIdGenerator.nextCashTransactionId();
       final achat = CashTransaction(
-        id: "MVT-${_uuid.v4().substring(0, 8).toUpperCase()}",
+        id: purchaseTxId,
         date: dateIso,
         operationType: CashOperationType.achatStock,
         fundingSource: FundingSource.caisseRemboursements,
@@ -86,5 +84,23 @@ class RecordStockPurchaseUseCase {
       );
       await repository.insertCashTransaction(achat);
     }
+
+    final purchaseId = await SequentialIdGenerator.nextPurchaseId();
+    await repository.insertStockMovement(
+      StockMovement(
+        id: purchaseId,
+        date: dateIso,
+        productId: product.id,
+        productName: product.name,
+        movementType: "ACHAT",
+        quantity: quantity,
+        unitCost: unitPurchasePrice,
+        totalAmount: totalCost,
+        referenceId: purchaseTxId,
+        note: fundingSource == FundingSource.caisseRemboursements
+            ? "Réinvestissement Caisse Remboursements"
+            : "Apport capital / Fonds propres",
+      ),
+    );
   }
 }

@@ -80,7 +80,7 @@ class _SalesListPageState extends State<SalesListPage>
     final q = _searchQuery.trim().toLowerCase();
     if (q.isEmpty) return all;
 
-    // Permet aussi de retrouver un client par les produits achetés dans ses contrats
+    // Permet aussi de retrouver un client par les produits achetés dans ses ventes
     final matchingClientIdsFromSales = widget.controller.sales
         .where((s) => s.productName.toLowerCase().contains(q))
         .map((s) => s.clientId)
@@ -104,7 +104,7 @@ class _SalesListPageState extends State<SalesListPage>
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
-            Tab(text: "Contrats"),
+            Tab(text: "Ventes"),
             Tab(text: "Annuaire"),
           ],
         ),
@@ -158,8 +158,8 @@ class _SalesListPageState extends State<SalesListPage>
                               ? Center(
                                   child: Text(
                                     _searchQuery.trim().isEmpty
-                                        ? "Aucun contrat"
-                                        : "Aucun contrat trouvé pour $_searchQuery",
+                                        ? "Aucune vente"
+                                        : "Aucune vente trouvé pour $_searchQuery",
                                   ),
                                 )
                               : ListView.builder(
@@ -190,6 +190,7 @@ class _SalesListPageState extends State<SalesListPage>
       ),
       floatingActionButton: _tabController.index == 1
           ? FloatingActionButton(
+              heroTag: "fb_sales_list_page_1",
               onPressed: () => _showClientDialog(context),
               child: const Icon(Icons.person_add),
             )
@@ -203,7 +204,7 @@ class _SalesListPageState extends State<SalesListPage>
       builder: (ctx) => AlertDialog(
         title: const Text("Supprimer la vente"),
         content: Text(
-          "Supprimer le contrat de ${sale.clientName} (${sale.productName} x${sale.quantity}) ? Le stock sera restauré.",
+          "Supprimer la vente de ${sale.clientName} (${sale.productName} x${sale.quantity}) ? Le stock sera restauré.",
         ),
         actions: [
           TextButton(
@@ -610,7 +611,7 @@ class _SalesListPageState extends State<SalesListPage>
     if (widget.controller.clientHasContracts(client.id)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Suppression impossible : ce client a déjà un contrat."),
+          content: Text("Suppression impossible : ce client a déjà une vente."),
         ),
       );
       return;
@@ -832,7 +833,7 @@ class _ClientsTab extends StatelessWidget {
                     color: hasContracts ? Colors.grey : null,
                   ),
                   tooltip: hasContracts
-                      ? "Client lié à un contrat"
+                      ? "Client lié à une vente"
                       : "Supprimer le client",
                   onPressed: () {
                     final parentState = context.findAncestorStateOfType<_SalesListPageState>();

@@ -3,8 +3,9 @@ import "../entities/client.dart";
 import "../entities/sale.dart";
 import "../entities/daily_payment.dart";
 import "../entities/cash_transaction.dart";
+import "../entities/stock_movement.dart";
 
-/// Contrat du repository (couche Domaine).
+/// Vente du repository (couche Domaine).
 abstract class SalesManagementRepository {
   // ---------- Products ----------
   Future<List<Product>> getAllProducts();
@@ -47,4 +48,12 @@ abstract class SalesManagementRepository {
   Future<double> getTotalReinvestedFromRepayments();
   Future<double> getTotalMarginEarned();
   Future<double> getTotalRemainingToCollect();
+
+  // ---------- Stock Movements ----------
+  Future<List<StockMovement>> getAllStockMovements();
+  Future<List<StockMovement>> getStockMovementsByProduct(String productId);
+  Future<StockMovement?> getStockMovementById(String id);
+  Future<void> insertStockMovement(StockMovement movement);
+  Future<void> updateStockMovement(StockMovement movement);
+  Future<void> deleteStockMovement(String id);
 }

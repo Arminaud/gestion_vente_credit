@@ -29,7 +29,7 @@ class ClientNoteEvaluation {
 }
 
 /// Service métier : calcule une suggestion de [ClientNote] selon l'historique
-/// de paiement, l'avancement des contrats et les retards (jours ouvrés).
+/// de paiement, l'avancement des ventes et les retards (jours ouvrés).
 class ClientNoteEvaluator {
   const ClientNoteEvaluator();
 
@@ -52,7 +52,7 @@ class ClientNoteEvaluator {
         missedInstallmentsEstimate: 0,
         recordedUnpaidDays: 0,
         hasOverdueUnpaidContract: false,
-        summaryReason: "Aucun contrat enregistré — note par défaut Satisfaisant.",
+        summaryReason: "Aucune vente enregistré — note par défaut Satisfaisant.",
       );
     }
 
@@ -68,7 +68,7 @@ class ClientNoteEvaluator {
       final startDay = DateTime(start.year, start.month, start.day);
       final endDay = DateTime(end.year, end.month, end.day);
 
-      // Jours ouvrés écoulés depuis le début du contrat (plafonnés à la durée prévue)
+      // Jours ouvrés écoulés depuis le début de la vente (plafonnés à la durée prévue)
       int elapsed = 0;
       if (!today.isBefore(startDay)) {
         final effectiveEnd = today.isAfter(endDay) ? endDay : today;
@@ -85,12 +85,12 @@ class ClientNoteEvaluator {
       totalExpectedToDate += expectedForSale;
       totalActualPaid += sale.totalPaid;
 
-      // Contrat dépassant sa date de fin prévue avec un reste à payer significatif
+      // Vente dépassant sa date de fin prévue avec un reste à payer significatif
       if (today.isAfter(endDay) && !sale.isFullyPaid) {
         overdueContractFound = true;
       }
 
-      // Estimation du retard en versements journaliers sur ce contrat
+      // Estimation du retard en versements journaliers sur cette vente
       final saleArrears = (expectedForSale - sale.totalPaid).clamp(0.0, double.infinity);
       if (sale.dailyInstallment > 0 && saleArrears > 0.01) {
         final missed = (saleArrears / sale.dailyInstallment).ceil();
@@ -117,7 +117,7 @@ class ClientNoteEvaluator {
     if (overdueContractFound || maxMissedInstallments >= 5) {
       suggested = ClientNote.insuffisant;
       reason = overdueContractFound
-          ? "Contrat échu non soldé (${CurrencyDateUtils.formatAriary(arrearsAmount)} de retard)$unpaidSuffix."
+          ? "Vente échu non soldée (${CurrencyDateUtils.formatAriary(arrearsAmount)} de retard)$unpaidSuffix."
           : "Retard important estimé à $maxMissedInstallments versements (${CurrencyDateUtils.formatAriary(arrearsAmount)})$unpaidSuffix.";
     } else if (maxMissedInstallments >= 2 || arrearsAmount > 0.01) {
       suggested = ClientNote.passable;
